@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hockey Stat Sheet</title>
+
+<style>
+body { font-family: system-ui; margin: 0; }
+nav { display: flex; background: #111; color: white; }
+nav button { flex: 1; padding: 12px; border: none; background: none; color: white; }
+nav button.active { background: #333; }
+section { display: none; padding: 12px; }
+section.active { display: block; }
+input, select, button, textarea { margin: 4px 0; padding: 6px; }
+.scoreline { font-size: 18px; margin: 8px 0; }
+.log { border-top: 1px solid #ccc; margin-top: 12px; padding-top: 12px; }
+</style>
+</head>
+
+<body>
+
+<nav>
+  <button data-tab="seasons" class="active">Seasons</button>
+  <button data-tab="teams">Teams</button>
+  <button data-tab="newgame">New Game</button>
+  <button data-tab="game">Game</button>
+  <button data-tab="boxscore">Box Score</button>
+</nav>
+
+<section id="seasons" class="active">
+  <h3>Seasons</h3>
+  <input id="seasonName" placeholder="Season name">
+  <button id="addSeason">Add Season</button>
+  <div id="seasonList"></div>
+</section>
+
+<section id="teams">
+  <h3>Teams</h3>
+  <select id="teamSeason"></select><br>
+  <input id="teamName" placeholder="Team name">
+  <input id="teamAbbr" placeholder="Abbr">
+  <button id="addTeam">Add Team</button>
+  <div id="teamList"></div>
+
+  <h4>Roster</h4>
+  <select id="rosterTeam"></select><br>
+  <input id="playerNum" placeholder="#">
+  <input id="playerName" placeholder="Player name">
+  <select id="playerPos">
+    <option value="F">Forward</option>
+    <option value="D">Defense</option>
+    <option value="G">Goalie</option>
+  </select>
+  <button id="addPlayer">Add Player</button>
+  <div id="rosterList"></div>
+</section>
+
+<section id="newgame">
+  <h3>New Game</h3>
+  <select id="ngSeason"></select><br>
+  <select id="ngAway"></select>
+  <select id="ngAwayG"></select><br>
+  <select id="ngHome"></select>
+  <select id="ngHomeG"></select><br>
+  <button id="startGame">Start Game</button>
+</section>
+
+<section id="game">
+  <h3 id="gameStatus"></h3>
+
+  <div class="scoreline">
+    Score: <span id="scoreAway">0</span> – <span id="scoreHome">0</span><br>
+    Shots: <span id="shotsAway">0</span> – <span id="shotsHome">0</span>
+  </div>
+
+  <h2 id="clock">20:00</h2>
+  <button id="clockToggle">Start / Stop</button>
+  <button id="clockMinus">-1 min</button>
+  <button id="advancePeriod">Advance Period</button>
+
+  <h3>Add Goal</h3>
+  <select id="goalTeam"></select>
+  <select id="goalScorer"></select>
+  <select id="goalA1"></select>
+  <select id="goalA2"></select>
+  <select id="goalType">
+    <option>EV</option>
+    <option>PP</option>
+    <option>SH</option>
+    <option>EN</option>
+    <option>PS</option>
+  </select>
+  <button id="recordGoal">Record Goal</button>
+
+  <h3>Add Shot</h3>
+  <select id="shotTeam"></select>
+  <select id="shotPlayer"></select>
+  <button id="recordShot">Record Shot</button>
+
+  <h3>Add Penalty</h3>
+  <select id="penTeam"></select>
+  <select id="penPlayer"></select>
+  <select id="penType">
+    <option>Tripping</option>
+    <option>Slashing</option>
+    <option>Hooking</option>
+    <option>Too Many Men</option>
+    <option>Misconduct</option>
+  </select>
+  <input id="penMinutes" type="number" value="2">
+  <button id="recordPenalty">Record Penalty</button>
+
+  <h3>Add Faceoff</h3>
+  <select id="foTeam"></select>
+  <select id="foPlayer"></select>
+  <select id="foResult">
+    <option value="Win">Win</option>
+    <option value="Loss">Loss</option>
+  </select>
+  <button id="recordFO">Record Faceoff</button>
+
+  <h3>Game Notes</h3>
+  <textarea id="gameNotes" rows="4"></textarea>
+
+  <button id="endGame">End Game</button>
+
+  <div class="log" id="eventLog"></div>
+</section>
+
+<section id="boxscore">
+  <h3>Box Score</h3>
+  <div id="boxScoreContent"></div>
+  <button id="finalizeBox">Finalize Box Score</button>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const state = {
+  seasons: [],
+  teams: {},
+  rosters: {},
+  game: null,
+  clock: { seconds:1200, running:false, timer:null }
+};
+
+/* Tabs */
+document.querySelectorAll('nav button').forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('section').forEach(s=>s.classList.remove('active'));
+    b.classList.add('active');
+    $(b.dataset.tab).classList.add('active');
+  };
+});
+
+/* Seasons */
+addSeason.onclick=()=>{
+  if(!seasonName.value)return;
+  state.seasons.push(seasonName.value);
+  seasonList.innerHTML=state.seasons.join('<br>');
+  teamSeason.innerHTML=ngSeason.innerHTML=state.seasons.map(s=>`<option>${s}</option>`).join('');
+  seasonName.value='';
+};
+
+/* Teams */
+addTeam.onclick=()=>{
+  const s=teamSeason.value;
+  if(!state.teams[s])state.teams[s]=[];
+  state.teams[s].push({name:teamName.value,abbr:teamAbbr.value});
+  state.rosters[teamName.value]=[];
+  teamName.value=teamAbbr.value='';
+  renderTeams();
+};
+
+function renderTeams(){
+  teamList.innerHTML='';
+  rosterTeam.innerHTML=ngHome.innerHTML=ngAway.innerHTML='';
+  (state.teams[teamSeason.value]||[]).forEach(t=>{
+    teamList.innerHTML+=`${t.name} (${t.abbr})<br>`;
+    rosterTeam.innerHTML+=`<option>${t.name}</option>`;
+    ngHome.innerHTML+=`<option>${t.name}</option>`;
+    ngAway.innerHTML+=`<option>${t.name}</option>`;
+  });
+}
+
+/* Roster */
+addPlayer.onclick=()=>{
+  const t=rosterTeam.value;
+  state.rosters[t].push({
+    number:playerNum.value,
+    name:playerName.value,
+    position:playerPos.value
+  });
+  rosterList.innerHTML=state.rosters[t].map(p=>`#${p.number} ${p.name} (${p.position})`).join('<br>');
+  playerNum.value=playerName.value='';
+};
+
+/* Goalies */
+function populateGoalies(team,sel){
+  sel.innerHTML='';
+  (state.rosters[team]||[]).filter(p=>p.position==='G')
+    .forEach(g=>sel.innerHTML+=`<option>${g.name}</option>`);
+}
+ngHome.onchange=()=>populateGoalies(ngHome.value,ngHomeG);
+ngAway.onchange=()=>populateGoalies(ngAway.value,ngAwayG);
+
+/* Start Game */
+startGame.onclick=()=>{
+  state.game={
+    home:ngHome.value,
+    away:ngAway.value,
+    score:{home:0,away:0},
+    shots:{home:0,away:0},
+    period:1
+  };
+  resetClock();
+  gameStatus.textContent=`Period 1 — ${state.game.away} @ ${state.game.home}`;
+  setupSelectors();
+  document.querySelector('[data-tab="game"]').click();
+};
+
+/* Clock */
+function renderClock(){
+  clock.textContent=`${String(Math.floor(state.clock.seconds/60)).padStart(2,'0')}:${String(state.clock.seconds%60).padStart(2,'0')}`;
+}
+function resetClock(){state.clock.seconds=1200;renderClock();}
+clockToggle.onclick=()=>{
+  state.clock.running=!state.clock.running;
+  if(state.clock.running){
+    state.clock.timer=setInterval(()=>{
+      if(state.clock.seconds>0){state.clock.seconds--;renderClock();}
+    },1000);
+  } else clearInterval(state.clock.timer);
+};
+clockMinus.onclick=()=>{
+  state.clock.seconds=Math.max(0,state.clock.seconds-60);
+  renderClock();
+};
+
+/* Period */
+advancePeriod.onclick=()=>{
+  state.game.period++;
+  gameStatus.textContent=`Period ${state.game.period} — ${state.game.away} @ ${state.game.home}`;
+  resetClock();
+};
+
+/* Selectors */
+function setupSelectors(){
+  [goalTeam,shotTeam,penTeam,foTeam].forEach(sel=>{
+    sel.innerHTML='<option>Home</option><option>Away</option>';
+  });
+
+  goalTeam.onchange=()=>populatePlayers(goalTeam,goalScorer,goalA1,goalA2);
+  shotTeam.onchange=()=>populatePlayers(shotTeam,shotPlayer);
+  penTeam.onchange=()=>populatePlayers(penTeam,penPlayer);
+  foTeam.onchange=()=>populatePlayers(foTeam,foPlayer);
+
+  goalTeam.onchange();
+}
+
+function populatePlayers(teamSel,main,a1,a2){
+  const team=teamSel.value==='Home'?state.game.home:state.game.away;
+  let opts='<option></option>';
+  (state.rosters[team]||[]).forEach(p=>opts+=`<option>${p.name}</option>`);
+  main.innerHTML=opts;
+  if(a1)a1.innerHTML=opts;
+  if(a2)a2.innerHTML=opts;
+}
+
+/* Events */
+recordGoal.onclick=()=>{
+  const side=goalTeam.value==='Home'?'home':'away';
+  state.game.score[side]++;
+  eventLog.innerHTML+=`GOAL ${goalScorer.value} (${goalA1.value}${goalA2.value?','+goalA2.value:''}) ${goalType.value}<br>`;
+  updateScore();
+};
+
+recordShot.onclick=()=>{
+  const side=shotTeam.value==='Home'?'home':'away';
+  state.game.shots[side]++;
+  updateScore();
+};
+
+recordPenalty.onclick=()=>{
+  eventLog.innerHTML+=`PEN ${penPlayer.value} ${penType.value} ${penMinutes.value}m<br>`;
+};
+
+recordFO.onclick=()=>{
+  eventLog.innerHTML+=`FO ${foPlayer.value} ${foResult.value}<br>`;
+};
+
+endGame.onclick=()=>{
+  boxScoreContent.innerHTML=eventLog.innerHTML + `<h4>Notes</h4>` + gameNotes.value;
+  document.querySelector('[data-tab="boxscore"]').click();
+};
+
+function updateScore(){
+  scoreHome.textContent=state.game.score.home;
+  scoreAway.textContent=state.game.score.away;
+  shotsHome.textContent=state.game.shots.home;
+  shotsAway.textContent=state.game.shots.away;
+}
+</script>
+</body>
+</html>
